@@ -426,6 +426,19 @@ function finishRec() {
 }
 
 /* ---------- jf.office bestanden sturen ---------- */
+var JF_OWN = null;
+async function jfOwner() {
+  if (JF_OWN) return JF_OWN;
+  try { JF_OWN = localStorage.getItem('jf-owncol-' + me.id) || null; } catch (e) {}
+  var names = ['user_id', 'owner', 'owner_id', 'created_by', 'uid', 'author'], tables = ['documents', 'workbooks', 'presentations', 'notebooks'];
+  for (var t = 0; t < tables.length && !JF_OWN; t++) {
+    var r = await sb.from(tables[t]).select('*').limit(20); if (r.error || !r.data || !r.data.length) continue;
+    var row = r.data.find(function (x) { return Object.keys(x).some(function (k) { return x[k] === me.id && k !== 'id'; }); });
+    JF_OWN = (row && Object.keys(row).find(function (k) { return row[k] === me.id && k !== 'id'; })) || names.find(function (n) { return n in r.data[0]; }) || null;
+  }
+  if (JF_OWN) try { localStorage.setItem('jf-owncol-' + me.id, JF_OWN); } catch (e) {}
+  return JF_OWN;
+}
 function openJf() {
   if (!cur) return; var jtab = 'pages', items = [], id = cur;
   modal('<h2>Uit jf.office sturen</h2><p>Kies een bestand. Iedereen in de chat kan het dan bekijken, alleen jij kunt het bewerken.</p><div class="chips" data-tabs>' + Object.keys(JFAPPS).map(function (k) { return '<button data-jt="' + k + '">' + JFAPPS[k].label + '</button>'; }).join('') + '</div><div class="srch">' + ic('srch') + '<input data-q placeholder="Zoek op naam" autocomplete="off"></div><div class="list" data-l></div><div class="foot"><button class="btng" data-close>Sluiten</button></div>', function (m, close) {
@@ -433,7 +446,8 @@ function openJf() {
     async function load() {
       m.querySelectorAll('[data-jt]').forEach(function (b) { b.classList.toggle('on', b.dataset.jt === jtab); });
       l.innerHTML = skel(3); var a = JFAPPS[jtab], t = jtab;
-      var r = await sb.from(a.table).select('id,title,updated_at,is_public').is('deleted_at', null).order('updated_at', { ascending: false }).limit(100);
+      var col = await jfOwner(), qq = sb.from(a.table).select('id,title,updated_at,is_public').is('deleted_at', null); if (col) qq = qq.eq(col, me.id);
+      var r = await qq.order('updated_at', { ascending: false }).limit(100);
       if (t !== jtab) return;
       if (r.error) { l.innerHTML = '<div class="state"><p>Je bestanden laden niet. Check je internet en probeer het opnieuw.</p></div>'; return; }
       items = (r.data || []).map(function (x) { return { id: x.id, title: x.title, pub: x.is_public, at: x.updated_at }; }); draw();
